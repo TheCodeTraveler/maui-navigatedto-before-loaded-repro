@@ -17,7 +17,6 @@
   </PropertyGroup>
   <PropertyGroup Condition="$(TargetFramework.Contains('-maccatalyst'))">
     <SupportedOSPlatformVersion>17.0</SupportedOSPlatformVersion>
-    <EnableCodeSigning>false</EnableCodeSigning>
   </PropertyGroup>
   <PropertyGroup Condition="$(TargetFramework.Contains('-android'))">
     <SupportedOSPlatformVersion>24</SupportedOSPlatformVersion>

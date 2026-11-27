@@ -1,6 +1,6 @@
 # MAUI NavigationPage NavigatedTo-before-Loaded repro
 
-On iOS and Mac Catalyst, .NET MAUI 11's `NavigationPage` raises `NavigatedTo` before the page's `Loaded` when `PushAsync` or `PopAsync` run without animation. MAUI 10, animated navigation, modal pages and Shell raise `Loaded` first.
+On iOS and Mac Catalyst, .NET MAUI 11's `NavigationPage` raises `NavigatedTo` before the page's `Loaded` when `PushAsync` or `PopAsync` run without animation. The legacy `NavigationRenderer` (MAUI 10's iOS handler, still shipped in 11.0.10), animated navigation, modal pages and Shell raise `Loaded` first.
 
 CI: (run link added after the first run)
 Upstream issue: (to be filed)
@@ -14,13 +14,20 @@ dotnet build -c Release -p:TargetFrameworks=net11.0-maccatalyst -p:RuntimeIdenti
 C22_VARIANT=default bin/Release/net11.0-maccatalyst/maccatalyst-arm64/NavigationOrderRepro.app/Contents/MacOS/NavigationOrderRepro
 ```
 
-For iOS, build with `-p:TargetFrameworks=net11.0-ios -p:RuntimeIdentifier=iossimulator-arm64`, install the `.app` on a booted simulator and run `SIMCTL_CHILD_C22_VARIANT=default xcrun simctl launch --console-pty com.example.navigationorderrepro`. The app prints `C22` lines and exits by itself.
+For iOS, build with `-p:TargetFrameworks=net11.0-ios -p:RuntimeIdentifier=iossimulator-arm64`, then, with a booted iPhone simulator:
+
+```sh
+xcrun simctl install booted bin/Release/net11.0-ios/iossimulator-arm64/NavigationOrderRepro.app
+SIMCTL_CHILD_C22_VARIANT=default xcrun simctl launch --console-pty booted com.example.navigationorderrepro
+```
+
+ The app prints `C22` lines and exits by itself.
 
 ## Observed and expected
 
 Per row, the app pushes or pops a fresh `ContentPage` and logs its events.
 
-| Row | Expected (MAUI 10, other paths) | Observed on iOS and Mac Catalyst, 11.0.10 |
+| Row | Expected | Observed on iOS and Mac Catalyst, 11.0.10 |
 | --- | --- | --- |
 | push-animated | `loaded` before `navigatedTo` | as expected |
 | push-not-animated | `loaded` before `navigatedTo` | `navigatedTo` first (bug) |
@@ -28,8 +35,6 @@ Per row, the app pushes or pops a fresh `ContentPage` and logs its events.
 | pop-back-not-animated | `loaded` before `navigatedTo` | `navigatedTo` first (bug) |
 | modal-push-not-animated | `loaded` before `navigatedTo` | as expected |
 | shell-push-not-animated | `loaded` before `navigatedTo` | as expected |
-
-At the bug rows `page.IsLoaded` is also `False` inside `NavigatedTo`.
 
 ## Legs
 
