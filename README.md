@@ -41,7 +41,7 @@ Per row, the app pushes or pops a fresh `ContentPage` and logs its events.
 All legs are in [.github/workflows/repro.yml](.github/workflows/repro.yml). The workflow is green only when every leg meets its expectation. [ci/assert-results.py](ci/assert-results.py) fails a leg whose app did not start or finish, ran on the wrong platform, variant or MAUI version, or lacks a row. Each job's summary shows expected against observed.
 
 - **Bug legs** (iOS simulator, Mac Catalyst; variant `default`): the two non-animated rows show `navigatedTo` before `loaded`.
-- **Control rows** (same run, same binary): the animated, modal and Shell rows must show `loaded` first. They differ from the bug rows only in the trigger.
+- **Control rows** (same run, same binary): the animated, modal and Shell rows must show `loaded` first. The animated rows differ from the bug rows only in `animated: true`. The modal and Shell rows run the same non-animated navigation through containers that already wait for `Loaded`.
 - **Fix legs** (iOS simulator, Mac Catalyst; variant `legacy-renderer`): the app registers MAUI 11's still-shipped MAUI 10 renderer with `handlers.AddHandler<NavigationPage, NavigationRenderer>()` ([MauiProgram.cs](MauiProgram.cs)). Every row must show `loaded` first. This is a workaround from user code, not the fix below, which belongs in MAUI.
 - **Android** (emulator, API 36; observation leg): not measured before, so the rows are recorded and not gated. The leg fails only if a row did not run.
 

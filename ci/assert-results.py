@@ -58,7 +58,24 @@ folder = Path(args.out)
 folder.mkdir(parents=True, exist_ok=True)
 (folder / "results.json").write_text(json.dumps({"leg": args.leg, "expect": args.expect, "rows": rows, "checks": checks}, indent=2))
 
-lines = [f"### Leg `{args.leg}` ({args.platform}, variant `{args.variant}`, expect `{args.expect}`)", "", "| Check | Expected | Observed | Result |", "| --- | --- | --- | --- |"]
+failed = [item["check"] for item in checks if not item["passed"]]
+if failed:
+    verdict = "**Leg failed:** " + "; ".join(failed)
+    problems = [line for line in log.splitlines() if "C22 ERROR" in line or "C22 TIMEOUT" in line]
+    if problems:
+        verdict += "\n\n```text\n" + "\n".join(problems) + "\n```"
+elif args.expect == "bug":
+    verdict = (
+        "**Bug reproduced: yes** (push-not-animated, pop-back-not-animated raise NavigatedTo before Loaded). "
+        "**Control rows clean: yes** (push-animated, pop-back-animated, modal-push-not-animated, shell-push-not-animated raise Loaded first)."
+    )
+elif args.expect == "clean":
+    verdict = "**Workaround clean: yes** (every row raises Loaded first with NavigationRenderer)."
+else:
+    navigated_first = [row for row in ROWS if rows.get(row, {}).get("loadedBeforeNavigatedTo") == "False"]
+    verdict = "**Recorded, not gated.** Rows with NavigatedTo first: " + (", ".join(navigated_first) if navigated_first else "none") + "."
+
+lines = [f"### Leg `{args.leg}` ({args.platform}, variant `{args.variant}`, expect `{args.expect}`)", "", verdict, "", "| Check | Expected | Observed | Result |", "| --- | --- | --- | --- |"]
 for item in checks:
     lines.append(f"| {item['check']} | {item['expected']} | {item['observed']} | {'PASS' if item['passed'] else 'FAIL'} |")
 lines += ["", "Observed event order per row:", "", "```text"]
