@@ -1,0 +1,260 @@
+name: Repro
+
+on:
+    push:
+        branches: [main]
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: repro-${{ github.ref }}
+    cancel-in-progress: true
+
+env:
+    DOTNET_NOLOGO: 'true'
+    DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+    APP_ID: com.example.navigationorderrepro
+
+# Every job is green only when its expectations hold, so the workflow is green only when each bug leg shows the bug and each
+# control row and fix leg is clean. ci/assert-results.py fails a leg whose app did not start, did not reach DONE, ran on the
+# wrong platform, variant or Microsoft.Maui.Controls version, or is missing a row.
+jobs:
+    ios:
+        name: iOS simulator (bug leg and fix leg)
+        runs-on: xcode-27
+        timeout-minutes: 60
+        steps:
+            -   name: Checkout code
+                uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+            -   name: Setup Xcode
+                uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
+                with:
+                    xcode-version: '27.2'
+
+            -   name: Setup .NET SDK
+                uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+                with:
+                    global-json-file: global.json
+
+            -   name: Install the MAUI workload
+                run: |
+                    workload_version=$(dotnet workload search version --take 1)
+                    test -n "$workload_version" || { echo '::error::No workload set found for this SDK band.'; exit 1; }
+                    dotnet workload install maui --version "$workload_version"
+                    dotnet --info
+                    dotnet workload list
+
+            -   name: Build the app for the iOS simulator
+                run: dotnet build -c Release -p:TargetFrameworks=net11.0-ios -p:RuntimeIdentifier=iossimulator-arm64 -bl:msbuild.binlog
+
+            # Device-specific runtimes share the general runtime's version and accept one device type, so only general runtimes
+            # qualify. Device type names change with each runtime, so the job takes the runtime's first iPhone.
+            -   name: Setup the iOS simulator
+                run: |
+                    xcrun simctl list runtimes
+                    runtime=$(xcrun simctl list -j runtimes | jq -r '[.runtimes[] | select(.platform == "iOS" and .isAvailable and (.identifier | test("^com\\.apple\\.CoreSimulator\\.SimRuntime\\.iOS-[0-9]+-[0-9]+$")))] | sort_by(.version | split(".") | map(tonumber)) | last | .identifier')
+                    device_type=$(xcrun simctl list -j runtimes | jq -r --arg id "$runtime" '[.runtimes[] | select(.identifier == $id)][0].supportedDeviceTypes | map(select(.productFamily == "iPhone")) | first | .identifier')
+                    echo "Runtime: $runtime, device type: $device_type" | tee -a "$GITHUB_STEP_SUMMARY"
+                    udid=$(xcrun simctl create NavigationOrderRepro "$device_type" "$runtime")
+                    echo "UDID=$udid" >> "$GITHUB_ENV"
+                    xcrun simctl boot "$udid"
+                    xcrun simctl bootstatus "$udid" -b
+                    app=$(find bin/Release -name 'NavigationOrderRepro.app' -type d | head -1)
+                    test -n "$app" || { echo '::error::The built .app is missing.'; exit 1; }
+                    xcrun simctl install "$udid" "$app"
+
+            # macOS has no timeout command; perl's alarm survives exec. SIMCTL_CHILD_ variables reach the app without the prefix.
+            -   name: Run the app, bug leg (default NavigationViewHandler)
+                run: |
+                    mkdir -p results/ios-default
+                    perl -e 'alarm shift; exec @ARGV' 240 \
+                        env SIMCTL_CHILD_C22_VARIANT=default xcrun simctl launch --console-pty --terminate-running-process "$UDID" "$APP_ID" 2>&1 | tr -d '\r' | tee results/ios-default/console.txt || true
+
+            -   name: Assert the bug leg shows the bug
+                if: always()
+                run: |
+                    rc=0
+                    python3 -I ci/assert-results.py --leg ios-default --platform iOS --variant default --expect bug --log results/ios-default/console.txt --out results/ios-default || rc=$?
+                    cat results/ios-default/summary.md >> "$GITHUB_STEP_SUMMARY"
+                    exit $rc
+
+            -   name: Run the app, fix leg (legacy NavigationRenderer)
+                if: always()
+                run: |
+                    mkdir -p results/ios-legacy-renderer
+                    perl -e 'alarm shift; exec @ARGV' 240 \
+                        env SIMCTL_CHILD_C22_VARIANT=legacy-renderer xcrun simctl launch --console-pty --terminate-running-process "$UDID" "$APP_ID" 2>&1 | tr -d '\r' | tee results/ios-legacy-renderer/console.txt || true
+
+            -   name: Assert the fix leg is clean
+                if: always()
+                run: |
+                    rc=0
+                    python3 -I ci/assert-results.py --leg ios-legacy-renderer --platform iOS --variant legacy-renderer --expect clean --log results/ios-legacy-renderer/console.txt --out results/ios-legacy-renderer || rc=$?
+                    cat results/ios-legacy-renderer/summary.md >> "$GITHUB_STEP_SUMMARY"
+                    exit $rc
+
+            -   name: Run the simulator cleanup
+                if: always()
+                run: xcrun simctl delete "$UDID" || true
+
+            -   name: Upload results
+                if: always()
+                uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+                with:
+                    name: results-ios
+                    path: |
+                        results/
+                        msbuild.binlog
+
+    maccatalyst:
+        name: Mac Catalyst (bug leg and fix leg)
+        runs-on: xcode-27
+        timeout-minutes: 60
+        steps:
+            -   name: Checkout code
+                uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+            -   name: Setup Xcode
+                uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
+                with:
+                    xcode-version: '27.2'
+
+            -   name: Setup .NET SDK
+                uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+                with:
+                    global-json-file: global.json
+
+            -   name: Install the MAUI workload
+                run: |
+                    workload_version=$(dotnet workload search version --take 1)
+                    test -n "$workload_version" || { echo '::error::No workload set found for this SDK band.'; exit 1; }
+                    dotnet workload install maui --version "$workload_version"
+                    dotnet --info
+                    dotnet workload list
+
+            -   name: Build the app for Mac Catalyst
+                run: dotnet build -c Release -p:TargetFrameworks=net11.0-maccatalyst -p:RuntimeIdentifier=maccatalyst-arm64 -bl:msbuild.binlog
+
+            -   name: Setup the app path
+                run: |
+                    app=$(find bin/Release -name 'NavigationOrderRepro.app' -type d | head -1)
+                    test -n "$app" || { echo '::error::The built .app is missing.'; exit 1; }
+                    echo "APP_EXECUTABLE=$PWD/$app/Contents/MacOS/NavigationOrderRepro" >> "$GITHUB_ENV"
+
+            -   name: Run the app, bug leg (default NavigationViewHandler)
+                run: |
+                    mkdir -p results/maccatalyst-default
+                    perl -e 'alarm shift; exec @ARGV' 240 \
+                        env C22_VARIANT=default "$APP_EXECUTABLE" 2>&1 | tr -d '\r' | tee results/maccatalyst-default/console.txt || true
+
+            -   name: Assert the bug leg shows the bug
+                if: always()
+                run: |
+                    rc=0
+                    python3 -I ci/assert-results.py --leg maccatalyst-default --platform MacCatalyst --variant default --expect bug --log results/maccatalyst-default/console.txt --out results/maccatalyst-default || rc=$?
+                    cat results/maccatalyst-default/summary.md >> "$GITHUB_STEP_SUMMARY"
+                    exit $rc
+
+            -   name: Run the app, fix leg (legacy NavigationRenderer)
+                if: always()
+                run: |
+                    mkdir -p results/maccatalyst-legacy-renderer
+                    perl -e 'alarm shift; exec @ARGV' 240 \
+                        env C22_VARIANT=legacy-renderer "$APP_EXECUTABLE" 2>&1 | tr -d '\r' | tee results/maccatalyst-legacy-renderer/console.txt || true
+
+            -   name: Assert the fix leg is clean
+                if: always()
+                run: |
+                    rc=0
+                    python3 -I ci/assert-results.py --leg maccatalyst-legacy-renderer --platform MacCatalyst --variant legacy-renderer --expect clean --log results/maccatalyst-legacy-renderer/console.txt --out results/maccatalyst-legacy-renderer || rc=$?
+                    cat results/maccatalyst-legacy-renderer/summary.md >> "$GITHUB_STEP_SUMMARY"
+                    exit $rc
+
+            -   name: Upload results
+                if: always()
+                uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+                with:
+                    name: results-maccatalyst
+                    path: |
+                        results/
+                        msbuild.binlog
+
+    android:
+        name: Android emulator (observation leg)
+        runs-on: ubuntu-24.04
+        timeout-minutes: 75
+        steps:
+            -   name: Checkout code
+                uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+            -   name: Setup .NET SDK
+                uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+                with:
+                    global-json-file: global.json
+
+            -   name: Setup Java
+                uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+                with:
+                    distribution: 'microsoft'
+                    java-version: '21'
+
+            -   name: Install the MAUI Android workload
+                run: |
+                    workload_version=$(dotnet workload search version --take 1)
+                    test -n "$workload_version" || { echo '::error::No workload set found for this SDK band.'; exit 1; }
+                    dotnet workload install maui-android --version "$workload_version"
+                    dotnet --info
+                    dotnet workload list
+
+            -   name: Build the app for Android
+                run: dotnet build -c Release -p:TargetFrameworks=net11.0-android -p:RuntimeIdentifier=android-x64 -bl:msbuild.binlog
+
+            -   name: Setup KVM
+                run: |
+                    echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+                    sudo udevadm control --reload-rules
+                    # --settle returns once udevd has applied the rule; without it, trigger only queues the event and the check below can run first.
+                    sudo udevadm trigger --name-match=kvm --settle
+                    # Without a usable /dev/kvm the emulator action only warns and runs the x86_64 emulator with -accel off, far too slowly.
+                    if ! { test -r /dev/kvm && test -w /dev/kvm; }; then
+                        echo '::error::/dev/kvm is not usable, so the Android emulator cannot use hardware acceleration.'
+                        exit 1
+                    fi
+
+            -   name: Run the app on the emulator
+                timeout-minutes: 30
+                uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+                with:
+                    api-level: 36
+                    target: google_apis
+                    arch: x86_64
+                    profile: pixel_7_pro
+                    cores: 4
+                    ram-size: 4096M
+                    disk-size: 6000M
+                    force-avd-creation: false
+                    emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+                    disable-animations: true
+                    # One line, because the action runs each script line in its own shell
+                    script: bash ci/run-android.sh
+
+            # Android was never measured before this repro, so its rows are recorded, not gated: the leg still fails when a row did not run.
+            -   name: Assert the observation leg ran every row
+                if: always()
+                run: |
+                    rc=0
+                    python3 -I ci/assert-results.py --leg android-default --platform Android --variant default --expect observe --log results/android/console.txt --out results/android || rc=$?
+                    cat results/android/summary.md >> "$GITHUB_STEP_SUMMARY"
+                    exit $rc
+
+            -   name: Upload results
+                if: always()
+                uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+                with:
+                    name: results-android
+                    path: |
+                        results/
+                        msbuild.binlog
