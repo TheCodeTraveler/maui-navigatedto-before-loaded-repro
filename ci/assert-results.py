@@ -27,7 +27,7 @@ args = parser.parse_args()
 log_path = Path(args.log)
 log = log_path.read_text(errors="replace") if log_path.exists() else ""
 
-start = re.search(r"C22 START platform=(\S+) variant=(\S+) maui=(\S+)", log)
+start = re.search(r"C22 START platform=(\S+) variant=(\S+) maui=(\S+)(?: handler=(\S+))?", log)
 rows = {
     match.group(1): {"order": match.group(2), "loadedBeforeNavigatedTo": match.group(3), "isLoadedAtNavigatedTo": match.group(4)}
     for match in re.finditer(r"C22 ROW (\S+) order=(\S*) loadedBeforeNavigatedTo=(\S+) isLoadedAtNavigatedTo=(\S+)", log)
@@ -43,7 +43,12 @@ def check(name, expected, observed, passed):
 check("app ran to the end", "START and DONE markers", f"START={start is not None}, DONE={'C22 DONE' in log}", start is not None and "C22 DONE" in log)
 check("platform", args.platform, start.group(1) if start else None, start is not None and start.group(1) == args.platform)
 check("variant", args.variant, start.group(2) if start else None, start is not None and start.group(2) == args.variant)
-check("Microsoft.Maui.Controls version", "11.0.10", start.group(3) if start else None, start is not None and start.group(3).startswith("11.0.10"))
+check("Microsoft.Maui.Controls version", "11.0.10", start.group(3) if start else None, start is not None and re.match(r"11\.0\.10(\+|$)", start.group(3)))
+
+if args.platform != "Android":
+    expected_handler = "NavigationRenderer" if args.variant == "legacy-renderer" else "NavigationViewHandler"
+    observed_handler = start.group(4) if start else None
+    check("NavigationPage handler", expected_handler, observed_handler, observed_handler == expected_handler)
 
 for row in ROWS:
     observed = rows.get(row, {}).get("loadedBeforeNavigatedTo")
@@ -70,7 +75,7 @@ elif args.expect == "bug":
         "**Control rows clean: yes** (push-animated, pop-back-animated, modal-push-not-animated, shell-push-not-animated raise Loaded first)."
     )
 elif args.expect == "clean":
-    verdict = "**Workaround clean: yes** (every row raises Loaded first with NavigationRenderer)."
+    verdict = "**Workaround clean: yes** (every row raises Loaded first with the legacy NavigationRenderer)."
 else:
     navigated_first = [row for row in ROWS if rows.get(row, {}).get("loadedBeforeNavigatedTo") == "False"]
     verdict = "**Recorded, not gated.** Rows with NavigatedTo first: " + (", ".join(navigated_first) if navigated_first else "none") + "."

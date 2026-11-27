@@ -28,7 +28,7 @@ static class OrderProbe
 
 		var navigationPage = (NavigationPage)window.Page!;
 		var mauiVersion = typeof(Application).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
-		Console.WriteLine($"{Prefix} START platform={DeviceInfo.Platform} variant={MauiProgram.Variant} maui={mauiVersion}");
+		Console.WriteLine($"{Prefix} START platform={DeviceInfo.Platform} variant={MauiProgram.Variant} maui={mauiVersion} handler={navigationPage.Handler?.GetType().Name ?? "none"}");
 
 		try
 		{

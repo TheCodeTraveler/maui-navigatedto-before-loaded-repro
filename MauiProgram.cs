@@ -24,7 +24,7 @@ public static class MauiProgram
 		builder.UseMauiApp<App>();
 
 #if IOS || MACCATALYST
-		// The fix leg: MAUI 11 still ships the MAUI 10 renderer, and registering it brings back MAUI 10's event order.
+		// MAUI 11 still ships the renderer MAUI 10 used. It completes navigation through a dispatch, so Loaded comes first.
 		if (Variant == LegacyRendererVariant)
 		{
 			builder.ConfigureMauiHandlers(handlers => handlers.AddHandler<NavigationPage, NavigationRenderer>());

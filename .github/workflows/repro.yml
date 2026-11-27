@@ -22,7 +22,7 @@ env:
 # wrong platform, variant or Microsoft.Maui.Controls version, or is missing a row.
 jobs:
     ios:
-        name: iOS simulator (bug leg and fix leg)
+        name: iOS simulator (bug leg and workaround leg)
         runs-on: xcode-27
         timeout-minutes: 60
         steps:
@@ -81,14 +81,14 @@ jobs:
                     cat results/ios-default/summary.md >> "$GITHUB_STEP_SUMMARY"
                     exit $rc
 
-            -   name: Run the app, fix leg (legacy NavigationRenderer)
+            -   name: Run the app, workaround leg (legacy NavigationRenderer)
                 if: always()
                 run: |
                     mkdir -p results/ios-legacy-renderer
                     perl -e 'alarm shift; exec @ARGV' 240 \
                         env SIMCTL_CHILD_C22_VARIANT=legacy-renderer xcrun simctl launch --console-pty --terminate-running-process "$UDID" "$APP_ID" 2>&1 | tr -d '\r' | tee results/ios-legacy-renderer/console.txt || true
 
-            -   name: Assert the fix leg is clean
+            -   name: Assert the workaround leg is clean
                 if: always()
                 run: |
                     rc=0
@@ -96,7 +96,7 @@ jobs:
                     cat results/ios-legacy-renderer/summary.md >> "$GITHUB_STEP_SUMMARY"
                     exit $rc
 
-            -   name: Run the simulator cleanup
+            -   name: Delete the simulator
                 if: always()
                 run: xcrun simctl delete "$UDID" || true
 
@@ -110,7 +110,7 @@ jobs:
                         msbuild.binlog
 
     maccatalyst:
-        name: Mac Catalyst (bug leg and fix leg)
+        name: Mac Catalyst (bug leg and workaround leg)
         runs-on: xcode-27
         timeout-minutes: 60
         steps:
@@ -148,7 +148,7 @@ jobs:
                 run: |
                     mkdir -p results/maccatalyst-default
                     perl -e 'alarm shift; exec @ARGV' 240 \
-                        env C22_VARIANT=default "$APP_EXECUTABLE" 2>&1 | tr -d '\r' | tee results/maccatalyst-default/console.txt || true
+                        env CFLOG_FORCE_STDERR=1 C22_VARIANT=default "$APP_EXECUTABLE" 2>&1 | tr -d '\r' | tee results/maccatalyst-default/console.txt || true
 
             -   name: Assert the bug leg shows the bug
                 if: always()
@@ -158,14 +158,14 @@ jobs:
                     cat results/maccatalyst-default/summary.md >> "$GITHUB_STEP_SUMMARY"
                     exit $rc
 
-            -   name: Run the app, fix leg (legacy NavigationRenderer)
+            -   name: Run the app, workaround leg (legacy NavigationRenderer)
                 if: always()
                 run: |
                     mkdir -p results/maccatalyst-legacy-renderer
                     perl -e 'alarm shift; exec @ARGV' 240 \
-                        env C22_VARIANT=legacy-renderer "$APP_EXECUTABLE" 2>&1 | tr -d '\r' | tee results/maccatalyst-legacy-renderer/console.txt || true
+                        env CFLOG_FORCE_STDERR=1 C22_VARIANT=legacy-renderer "$APP_EXECUTABLE" 2>&1 | tr -d '\r' | tee results/maccatalyst-legacy-renderer/console.txt || true
 
-            -   name: Assert the fix leg is clean
+            -   name: Assert the workaround leg is clean
                 if: always()
                 run: |
                     rc=0
@@ -237,7 +237,7 @@ jobs:
                     disk-size: 6000M
                     force-avd-creation: false
                     emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
-                    disable-animations: true
+                    disable-animations: false
                     # One line, because the action runs each script line in its own shell
                     script: bash ci/run-android.sh
 
