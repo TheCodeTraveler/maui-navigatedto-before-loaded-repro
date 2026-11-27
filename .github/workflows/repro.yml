@@ -18,8 +18,8 @@ env:
     APP_ID: com.example.navigationorderrepro
 
 # Every job is green only when its expectations hold, so the workflow is green only when each bug leg shows the bug and each
-# control row and fix leg is clean. ci/assert-results.py fails a leg whose app did not start, did not reach DONE, ran on the
-# wrong platform, variant or Microsoft.Maui.Controls version, or is missing a row.
+# control row and workaround leg is clean. ci/assert-results.py fails a leg whose app did not start, did not reach DONE, ran on the
+# wrong platform, variant, navigation handler or Microsoft.Maui.Controls version, or is missing a row.
 jobs:
     ios:
         name: iOS simulator (bug leg and workaround leg)
