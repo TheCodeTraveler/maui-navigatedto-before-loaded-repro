@@ -2,7 +2,7 @@
 
 On iOS and Mac Catalyst, .NET MAUI 11's `NavigationPage` raises `NavigatedTo` before the page's `Loaded` when `PushAsync` or `PopAsync` run without animation. The legacy `NavigationRenderer` (MAUI 10's iOS handler, still shipped in 11.0.10), animated navigation and the modal and Shell rows raise `Loaded` first.
 
-CI: [run 45936770674](https://github.com/TheCodeTraveler/maui-navigatedto-before-loaded-repro/actions/runs/45936770674) (current, all legs green). [Run 45935386091](https://github.com/TheCodeTraveler/maui-navigatedto-before-loaded-repro/actions/runs/45935386091) is an earlier run with identical rows. All runs: [workflow runs page](https://github.com/TheCodeTraveler/maui-navigatedto-before-loaded-repro/actions/workflows/repro.yml)
+CI: [run 45938619727](https://github.com/TheCodeTraveler/maui-navigatedto-before-loaded-repro/actions/runs/45938619727) (proving run, all legs green). Runs [45936770674](https://github.com/TheCodeTraveler/maui-navigatedto-before-loaded-repro/actions/runs/45936770674) and [45935386091](https://github.com/TheCodeTraveler/maui-navigatedto-before-loaded-repro/actions/runs/45935386091) are earlier runs with identical rows. All runs: [workflow runs page](https://github.com/TheCodeTraveler/maui-navigatedto-before-loaded-repro/actions/workflows/repro.yml)
 Upstream issue: (to be filed)
 
 ## Run it
